@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bottling line (example) · Living VSM</title>
+<style>
+  :root{--bg:#0A0B0D;--ink:#FAF9F6;--mute:#9A9690;--gold:#D4AF37;--line:rgba(212,175,55,.22);--glass:rgba(14,15,18,.86);--warn:#FFB547;--bad:#FF5A3C;--ok:#54E0A5}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:13px/1.4 Inter,"Segoe UI",system-ui,sans-serif;overflow:hidden}
+  canvas#scene{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  #labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+  .lbl{position:absolute;transform:translate(-50%,-100%);text-align:center;white-space:nowrap;font-size:11px;text-shadow:0 1px 3px #000}
+  .lbl b{display:block;font-size:12px;font-weight:650}
+  .lbl small{color:var(--mute);font-size:10px}
+  .lbl.st{padding:3px 8px;border-radius:6px;background:rgba(10,11,13,.66);border:1px solid rgba(250,249,246,.12)}
+  .lbl.st.bn{border-color:var(--warn);color:var(--warn)}
+  .lbl.st.over{border-color:var(--bad);color:var(--bad)}
+  .lbl.q{color:#D9C9A3;font-size:10px}
+  .lbl.end b{color:var(--gold);letter-spacing:.08em;text-transform:uppercase;font-size:10px}
+  .glass{background:var(--glass);border:1px solid var(--line);border-radius:12px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+  #hud{position:fixed;left:12px;right:12px;top:12px;padding:10px 14px;display:grid;grid-template-columns:minmax(150px,1.3fr) repeat(6,minmax(0,1fr));gap:10px;align-items:center}
+  #hud .brand{min-width:0}
+  #hud .brand i{display:block;font-style:normal;color:var(--gold);font-size:9px;letter-spacing:.16em;font-weight:700}
+  #hud .brand b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #hud .brand em{display:inline-block;margin-top:3px;font-style:normal;font-size:8.5px;letter-spacing:.08em;color:var(--warn);border:1px solid rgba(255,181,71,.4);border-radius:4px;padding:1px 5px}
+  #hud .brand em.measured{color:var(--ok);border-color:rgba(84,224,165,.4)}
+  .kpi{padding-left:10px;border-left:1px solid rgba(250,249,246,.1);min-width:0}
+  .kpi span{display:block;color:var(--mute);font-size:9px;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .kpi strong{display:block;font-size:17px;font-weight:650;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .kpi small{display:block;color:var(--mute);font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .kpi strong.warn{color:var(--warn)} .kpi strong.bad{color:var(--bad)} .kpi strong.ok{color:var(--ok)}
+  #ladder{position:fixed;left:12px;right:12px;bottom:12px;padding:8px 12px 10px;overflow-x:auto}
+  #ladder .head{display:flex;justify-content:space-between;gap:12px;font-size:9px;letter-spacing:.1em;color:var(--gold);text-transform:uppercase;margin-bottom:6px;white-space:nowrap}
+  #ladder .head span:last-child{color:var(--ink);letter-spacing:.02em;text-transform:none;font-size:11px}
+  #rungs{display:flex;align-items:stretch;min-width:max-content}
+  .rung{display:flex;flex-direction:column;justify-content:flex-start;min-width:64px;flex:1;font-size:10px;text-align:center;cursor:default}
+  .rung .t{height:22px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:2px;white-space:nowrap}
+  .rung .b{height:22px;display:flex;align-items:flex-start;justify-content:center;padding-top:2px;white-space:nowrap}
+  .rung.wait .t{border-bottom:2px solid var(--mute);color:#D9C9A3}
+  .rung.wait .b{border-right:2px solid var(--mute)}
+  .rung.proc{cursor:pointer}
+  .rung.proc .t{border-right:2px solid var(--mute);color:var(--mute);font-size:9px}
+  .rung.proc .b{box-shadow:inset 0 -2px 0 var(--gold);color:var(--gold);align-items:flex-end;padding-bottom:3px}
+  .rung.proc.nva .b{box-shadow:inset 0 -2px 0 var(--mute);color:var(--mute)}
+  .rung.proc.sel .b{background:rgba(212,175,55,.14)}
+  #controls{position:fixed;left:12px;bottom:112px;display:flex;gap:6px;padding:6px;flex-wrap:wrap;max-width:calc(100% - 24px)}
+  button{font:inherit;color:var(--ink);background:rgba(250,249,246,.06);border:1px solid rgba(250,249,246,.16);border-radius:7px;padding:6px 10px;cursor:pointer}
+  button:hover{border-color:var(--gold)}
+  button.on{background:var(--gold);color:#0A0B0D;border-color:var(--gold);font-weight:700}
+  button.cta{border-color:var(--gold);color:var(--gold);font-weight:650}
+  #panel{position:fixed;right:12px;top:108px;width:min(300px,calc(100% - 24px));padding:12px 14px;max-height:calc(100% - 250px);overflow:auto}
+  #panel[hidden],#notes[hidden],#review[hidden]{display:none}
+  #panel h2{margin:0 0 2px;font-size:14px}
+  #panel .tag{font-size:9px;letter-spacing:.1em;color:var(--warn)} #panel .tag.over{color:var(--bad)} #panel .tag.fine{color:var(--ok)}
+  #panel table{width:100%;border-collapse:collapse;margin-top:8px}
+  #panel td{padding:4px 0;border-bottom:1px solid rgba(250,249,246,.08);font-size:11.5px;vertical-align:top}
+  #panel td:last-child{text-align:right;font-weight:600}
+  .x{position:absolute;right:8px;top:8px;padding:2px 8px}
+  #panel p{margin:8px 0 0;font-size:11px;color:#D9C9A3}
+  .modal{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,calc(100% - 24px));max-height:78%;overflow:auto;padding:16px 18px;z-index:5}
+  .modal h3{margin:12px 0 4px;font-size:10px;letter-spacing:.12em;color:var(--gold);text-transform:uppercase}
+  .modal ul{margin:0;padding-left:18px} .modal li{margin:3px 0;font-size:12px;color:#E4DFD3}
+  #review h2{margin:0 26px 2px 0;font-size:15px} #review .sub{color:var(--mute);font-size:11px;margin-bottom:6px}
+  .find{border-top:1px solid rgba(250,249,246,.1);padding:10px 0 2px}
+  .find b{display:block;font-size:13px;color:var(--ink)} .find b i{font-style:normal;color:var(--gold);margin-right:6px}
+  .find p{margin:4px 0;font-size:12px;color:#E4DFD3}
+  .find p span{display:block;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
+  #credit{position:fixed;right:14px;bottom:112px;font-size:9px;letter-spacing:.14em;color:rgba(250,249,246,.38);pointer-events:none}
+  #err{position:fixed;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:24px;color:var(--warn)}
+  @media(max-width:900px){
+    #hud{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 8px;padding:8px 10px}
+    #hud .brand{grid-column:1/-1}
+    #hud .brand i{display:none}
+    #hud .brand b{white-space:normal}
+    #credit{display:none}
+    .kpi{padding-left:6px}.kpi strong{font-size:14px}
+    #panel{top:auto;bottom:200px;right:12px;max-height:38%}
+    .lbl small{display:none}
+  }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="labels"></div>
+
+<header id="hud" class="glass">
+  <div class="brand"><i>LIVING VALUE STREAM</i><b id="title"></b><em id="status"></em></div>
+  <div class="kpi"><span id="k1l"></span><strong id="k1"></strong><small id="k1s"></small></div>
+  <div class="kpi"><span id="k2l"></span><strong id="k2"></strong><small id="k2s"></small></div>
+  <div class="kpi"><span id="k3l"></span><strong id="k3"></strong><small id="k3s"></small></div>
+  <div class="kpi"><span id="k4l"></span><strong id="k4"></strong><small id="k4s"></small></div>
+  <div class="kpi"><span id="k5l"></span><strong id="k5"></strong><small id="k5s"></small></div>
+  <div class="kpi"><span id="k6l"></span><strong id="k6"></strong><small id="k6s"></small></div>
+</header>
+
+<aside id="panel" class="glass" hidden></aside>
+<section id="notes" class="glass modal" hidden></section>
+<section id="review" class="glass modal" hidden></section>
+
+<nav id="controls" class="glass">
+  <button id="bPlay"></button>
+  <button data-speed="1" class="on">1×</button>
+  <button data-speed="8">8×</button>
+  <button data-speed="60">60×</button>
+  <button id="bLoad"></button>
+  <button id="bReset"></button>
+  <button id="bView"></button>
+  <button id="bNotes"></button>
+  <button id="bReview" class="cta" hidden></button>
+</nav>
+<div id="credit">LIVING VSM · OPEN SKILL BY COPEX</div>
+
+<footer id="ladder" class="glass">
+  <div class="head"><span id="ladT"></span><span id="ladS"></span></div>
+  <div id="rungs"></div>
+</footer>
+<div id="err"></div>
+
+<script>window.VSM = {"process": {"title": "Bottling line (example)", "lang": "en", "unit": "bottle", "data_status": "estimated", "supplier": "Glass supplier", "customer": "Distribution center", "product": {"shape": "bottle", "color": "#8FBF8A", "liquid_color": "#C8792B", "cap_color": "#D4AF37", "label_color": "#FAF9F6"}, "demand": {"units_per_day": 9000, "available_time_s_per_day": 27000}, "steps": [{"name": "Rinse", "action": "rinse", "cycle_time_s": 2.2, "operators": 1, "uptime_pct": 97, "inventory_before": 1800, "machines": 1}, {"name": "Fill", "action": "fill", "cycle_time_s": 2.6, "operators": 1, "uptime_pct": 92, "inventory_before": 600, "machines": 1}, {"name": "Cap", "action": "cap", "cycle_time_s": 2.4, "operators": 1, "uptime_pct": 96, "inventory_before": 150, "machines": 1}, {"name": "Label", "action": "label", "cycle_time_s": 3.1, "operators": 1, "uptime_pct": 90, "changeover_min": 25, "inventory_before": 2400, "machines": 1}, {"name": "Inspect", "action": "inspect", "cycle_time_s": 1.8, "operators": 1, "uptime_pct": 99, "inventory_before": 300, "value_added": false, "machines": 1}, {"name": "Pack", "action": "pack", "cycle_time_s": 2.5, "operators": 2, "uptime_pct": 95, "inventory_before": 900, "machines": 1}], "finished_goods_inventory": 4500, "assumptions": ["Invented example data for practice. It does not describe a real plant.", "One shift of 7.5 working hours per day.", "Cycle times are per bottle.", "Uptime figures are rough estimates, not downtime logs."], "open_questions": ["How long does the labeler really run between stops?", "Is the 2,400-bottle queue before Label typical, or a snapshot of one bad day?"], "review": [{"title": "The labeler cannot meet takt, and better uptime alone will not fix it", "evidence": "Label needs 3.4 s per bottle against a takt of 3.0 s. That caps the line at 7,838 bottles a day against a demand of 9,000, a gap of 1,162. Even at 100% uptime its 3.1 s cycle is above takt.", "meaning": "Closing the gap takes a 2.7 s cycle at today's uptime, or about 67 minutes of overtime every day. A second labeler would also close it, but that is the last option to look at, not the first.", "check": "Time 30 labeler cycles with a stopwatch. Log every stop for one full shift with its cause and duration. Find out whether 3.1 s is the machine's rated speed or a setting someone turned down."}, {"title": "Finished goods are hiding the shortfall, for about four days", "evidence": "4,500 bottles of finished goods are half a day of demand and 42.2% of the lead time. With the line 1,162 bottles short each day, that stock runs out in about 3.9 days.", "meaning": "Until then the customer sees nothing wrong, so the problem looks smaller than it is.", "check": "Ask how finished goods have trended over the last two weeks, and how often the line has run overtime to refill them."}, {"title": "Upstream is building a queue the labeler cannot empty", "evidence": "Rinse, Fill and Cap can each make more than the labeler can take: 11,904, 9,553 and 10,800 bottles a day against 7,838. 2,400 bottles already wait before Label. Releasing at the demand rate adds about 155 more every hour.", "meaning": "Running the upstream machines flat out does not ship one more bottle. It adds inventory and hides the constraint.", "check": "Find out what tells Rinse to start: a schedule, or the labeler's pace. Count the queue before Label at the start and at the end of a shift."}, {"title": "Fill is next in line, with little to spare", "evidence": "Fill is loaded at 94.2% of demand and is the next slowest step, 18% behind the labeler. Once Label is fixed, Fill caps the line at 9,553 bottles a day. Its uptime is 92%.", "meaning": "A fix at Label that ignores Fill moves the bottleneck one station upstream.", "check": "Log filler stops on the same shift as the labeler's. Compare the two lists before spending anything on either machine."}, {"title": "The labeler has no time for changeovers", "evidence": "A 25-minute changeover costs about 435 bottles on a station that is already 67 minutes short every day. The numbers leave room for zero changeovers.", "meaning": "Every label change deepens the shortfall, which pushes planning toward long runs and more finished goods.", "check": "Count the real changeovers per day and film one from start to finish."}]}, "metrics": {"takt_s": 3.0, "lead_time_s": 31964.6, "lead_time_days": 1.184, "process_time_s": 14.6, "value_added_s": 12.8, "flow_efficiency_pct": 0.04, "bottleneck_index": 3, "bottleneck": "Label", "constraint": {"kind": "step", "name": "Label", "effective_cycle_s": 3.4444, "steps": ["Label"], "step_indexes": [3], "load_pct": 114.8, "over_takt": true, "capacity_per_day": 7838}, "line_capacity_per_day": 7838, "demand_per_day": 9000, "meets_demand": false, "steps_over_takt": ["Label"], "workers_over_takt": [], "workers": [], "inventory_counted": true, "diagnostics": {"capacity_gap_units_per_day": 1162, "overtime_min_per_day_to_close_gap": 66.7, "wip_growth_per_hour_if_released_at_demand": 154.9, "days_until_finished_goods_run_out": 3.9, "constraint_needs": {"cycle_time_s_at_current_uptime": 2.7, "cycle_time_reduction_pct": 12.9, "uptime_pct_at_current_cycle": 103.3, "uptime_alone_is_enough": false, "machines_at_current_cycle_and_uptime": 2}, "next_constraint": {"kind": "step", "name": "Fill", "effective_cycle_s": 2.8261, "load_pct": 94.2, "capacity_per_day": 9553, "margin_pct": 18.0}, "waits_ranked": [{"location": "finished goods", "units": 4500, "wait_s": 13500.0, "share_of_lead_time_pct": 42.2, "days_of_demand": 0.5}, {"location": "before Label", "units": 2400, "wait_s": 7200.0, "share_of_lead_time_pct": 22.5, "days_of_demand": 0.27}, {"location": "before Rinse", "units": 1800, "wait_s": 5400.0, "share_of_lead_time_pct": 16.9, "days_of_demand": 0.2}, {"location": "before Pack", "units": 900, "wait_s": 2700.0, "share_of_lead_time_pct": 8.4, "days_of_demand": 0.1}, {"location": "before Fill", "units": 600, "wait_s": 1800.0, "share_of_lead_time_pct": 5.6, "days_of_demand": 0.07}, {"location": "before Inspect", "units": 300, "wait_s": 900.0, "share_of_lead_time_pct": 2.8, "days_of_demand": 0.03}, {"location": "before Cap", "units": 150, "wait_s": 450.0, "share_of_lead_time_pct": 1.4, "days_of_demand": 0.02}], "inventory_position": {"at_or_before_constraint_units": 4950, "after_constraint_units": 1200, "finished_goods_units": 4500}, "steps_faster_than_constraint_upstream": [{"name": "Rinse", "capacity_per_day": 11904, "excess_over_constraint_per_day": 4066}, {"name": "Fill", "capacity_per_day": 9553, "excess_over_constraint_per_day": 1715}, {"name": "Cap", "capacity_per_day": 10800, "excess_over_constraint_per_day": 2962}], "data": {"status": "estimated", "steps_not_measured": ["Rinse", "Fill", "Cap", "Label", "Inspect", "Pack"], "measure_first": ["Label"]}}, "finished_goods_inventory": 4500, "finished_goods_wait_s": 13500.0, "total_inventory_units": 10650, "steps": [{"name": "Rinse", "worker": null, "unit_process_s": 2.268, "effective_cycle_s": 2.268, "capacity_per_day": 11904, "load_pct": 75.6, "over_takt": false, "wait_s": 5400.0, "wait_days": 0.2, "is_constraint": false, "flag_over": false, "spare_min_per_day": 109.8, "idle_pct": 24.4}, {"name": "Fill", "worker": null, "unit_process_s": 2.8261, "effective_cycle_s": 2.8261, "capacity_per_day": 9553, "load_pct": 94.2, "over_takt": false, "wait_s": 1800.0, "wait_days": 0.067, "is_constraint": false, "flag_over": false, "spare_min_per_day": 26.1, "idle_pct": 5.8}, {"name": "Cap", "worker": null, "unit_process_s": 2.5, "effective_cycle_s": 2.5, "capacity_per_day": 10800, "load_pct": 83.3, "over_takt": false, "wait_s": 450.0, "wait_days": 0.017, "is_constraint": false, "flag_over": false, "spare_min_per_day": 75.0, "idle_pct": 16.7}, {"name": "Label", "worker": null, "unit_process_s": 3.4444, "effective_cycle_s": 3.4444, "capacity_per_day": 7838, "load_pct": 114.8, "over_takt": true, "wait_s": 7200.0, "wait_days": 0.267, "is_constraint": true, "flag_over": true, "spare_min_per_day": -66.7, "idle_pct": 0.0, "changeovers_possible_per_day": 0, "units_lost_per_changeover": 435}, {"name": "Inspect", "worker": null, "unit_process_s": 1.8182, "effective_cycle_s": 1.8182, "capacity_per_day": 14849, "load_pct": 60.6, "over_takt": false, "wait_s": 900.0, "wait_days": 0.033, "is_constraint": false, "flag_over": false, "spare_min_per_day": 177.3, "idle_pct": 39.4}, {"name": "Pack", "worker": null, "unit_process_s": 2.6316, "effective_cycle_s": 2.6316, "capacity_per_day": 10260, "load_pct": 87.7, "over_takt": false, "wait_s": 2700.0, "wait_days": 0.1, "is_constraint": false, "flag_over": false, "spare_min_per_day": 55.3, "idle_pct": 12.3}]}};</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function () {
+  'use strict';
+  var D = window.VSM, P = D.process, M = D.metrics;
+  var ES = P.lang === 'es';
+  var T = ES ? {
+    takt:'Takt', lead:'Lead time', va:'Tiempo de valor agregado', pce:'Eficiencia de flujo', bn:'Cuello de botella', cap:'Capacidad de línea',
+    perUnit:'por ', days:'días', day:'día', wdays:'días hábiles', ofLead:'del lead time', over:'sobre takt', under:'bajo takt',
+    live:'En vivo', wip:'WIP', met:'demanda cumplida', pause:'Pausa', play:'Reanudar', reset:'Reiniciar', view:'Vista', notes:'Supuestos',
+    ladder:'Línea de tiempo', supplier:'Proveedor', customer:'Cliente', control:'Control de producción', fg:'Producto terminado',
+    ct:'Tiempo de ciclo', ect:'Ciclo efectivo', co:'Cambio de formato', up:'Disponibilidad', ops:'Operadores', mach:'Máquinas', capd:'Capacidad / día',
+    util:'Carga vs. demanda', inv:'Inventario antes', q:'Cola en vivo', src:'Fuente del dato', vaY:'Agrega valor', yes:'Sí', no:'No',
+    tagBn:'CUELLO DE BOTELLA', tagOver:'NO CUMPLE TAKT', tagOk:'CUMPLE TAKT',
+    stEst:'DATOS ESTIMADOS · NO ES UN ESTUDIO DE TIEMPOS', stMea:'DATOS MEDIDOS', stMix:'DATOS MIXTOS · REVISAR ESTIMADOS',
+    nA:'Supuestos', nQ:'Preguntas abiertas', nM:'Qué simula y qué no',
+    m1:'Cada estación trabaja siempre que tiene material (lógica push).', m2:'El material entra y el cliente retira al ritmo de la demanda (takt).',
+    m3:'Los inventarios iniciales son los del mapa. Luego cambian con la simulación.', m4:'No simula lotes, cambios de formato, turnos, retrabajo ni variación.',
+    m5:'Es un borrador para discutir en el gemba, no un estudio de tiempos.', none:'Ninguno registrado.',
+    why:'Esta estación limita la línea: su ciclo efectivo es el más largo.', net:'Necesita internet la primera vez para cargar el motor 3D.',
+    load:'Demanda', worker:'Persona', shared:'también hace', tagW:'PERSONA COMPARTIDA', whyW:'Esta persona limita la línea. Sus pasos suman ',
+    noInv:'solo tiempo de trabajo · colas sin contar', needInv:'faltan conteos de colas', backlog:'atraso',
+    m6:'Las personas pasan de un paso a otro al instante. No se simula el tiempo de caminata.', wload:'Carga de la persona',
+    m7a:'Cada pieza sobre una mesa representa ', m7b:' unidades. Las cajas detrás muestran el exceso.', m8:'Las máquinas y el producto son ilustrativos, no un plano de la planta.',
+    review:'Revisión Black Belt', revSub:'Lectura de un Master Black Belt sobre estos números. Cada punto termina en algo que verificar en el gemba.',
+    ev:'Lo que dicen los números', mean:'Por qué importa', chk:'Verificar en el gemba', need:'Para cumplir takt', spare:'Tiempo libre / día',
+    needC:'ciclo ≤ ', needU:'disponibilidad ≥ ', needM:' máquinas', or:' o ', coPos:'Cambios posibles / día', coLost:'Unidades perdidas por cambio'
+  } : {
+    takt:'Takt time', lead:'Lead time', va:'Value-added time', pce:'Flow efficiency', bn:'Bottleneck', cap:'Line capacity',
+    perUnit:'per ', days:'days', day:'day', wdays:'working days', ofLead:'of lead time', over:'over takt', under:'under takt',
+    live:'Live', wip:'WIP', met:'demand met', pause:'Pause', play:'Resume', reset:'Reset', view:'View', notes:'Assumptions',
+    ladder:'Lead-time ladder', supplier:'Supplier', customer:'Customer', control:'Production control', fg:'Finished goods',
+    ct:'Cycle time', ect:'Effective cycle', co:'Changeover', up:'Uptime', ops:'Operators', mach:'Machines', capd:'Capacity / day',
+    util:'Load vs. demand', inv:'Inventory before', q:'Live queue', src:'Data source', vaY:'Adds value', yes:'Yes', no:'No',
+    tagBn:'BOTTLENECK', tagOver:'CANNOT MEET TAKT', tagOk:'MEETS TAKT',
+    stEst:'ESTIMATED DATA · NOT A TIME STUDY', stMea:'MEASURED DATA', stMix:'MIXED DATA · CHECK THE ESTIMATES',
+    nA:'Assumptions', nQ:'Open questions', nM:'What this simulates, and what it does not',
+    m1:'Every station runs whenever it has material (push logic).', m2:'Material is released, and the customer pulls, at the demand rate (takt).',
+    m3:'Starting inventories come from the map. They then change with the simulation.', m4:'It does not model batches, changeovers, shifts, rework or variation.',
+    m5:'It is a first draft to challenge at the gemba, not a time study.', none:'None recorded.',
+    why:'This station limits the line: its effective cycle is the longest.', net:'An internet connection is needed the first time to load the 3D engine.',
+    load:'Demand', worker:'Worker', shared:'also does', tagW:'SHARED WORKER', whyW:'This worker limits the line. Their steps add up to ',
+    noInv:'touch time only · queues not counted', needInv:'needs queue counts', backlog:'backlog',
+    m6:'Workers move between their steps instantly. Walking time is not modeled.', wload:'Worker load',
+    m7a:'Each item standing on a table represents ', m7b:' units. Crates behind a table show the overflow.', m8:'Machines and product are illustrative, not a drawing of the plant.',
+    review:'Black Belt review', revSub:'A Master Black Belt reading of these numbers. Every point ends in something to verify at the gemba.',
+    ev:'What the numbers say', mean:'Why it matters', chk:'Check at the gemba', need:'To meet takt', spare:'Spare time / day',
+    needC:'cycle ≤ ', needU:'uptime ≥ ', needM:' machines', or:' or ', coPos:'Changeovers possible / day', coLost:'Units lost per changeover'
+  };
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]; }); };
+  var AVAIL = P.demand.available_time_s_per_day, DEM = P.demand.units_per_day, TAKT = M.takt_s, UNIT = P.unit || 'unit';
+  var nf = function (v, d) { return Number(v).toLocaleString(ES ? 'es' : 'en', {maximumFractionDigits: d == null ? 0 : d, minimumFractionDigits: 0}); };
+  function ft(s) {
+    if (s < 0.05) return '0 s';
+    if (s < 100) return nf(s, 1) + ' s';
+    if (s < 300) return nf(s, 0) + ' s';
+    if (s < 5400) return nf(s / 60, 1) + ' min';
+    if (s < AVAIL) return nf(s / 3600, 1) + ' h';
+    var d = s / AVAIL; return nf(d, d < 10 ? 1 : 0) + ' ' + (d === 1 ? T.day : T.days);
+  }
+  var steps = P.steps, SM = M.steps, n = steps.length, BN = M.bottleneck_index, C = M.constraint, WK = M.workers || [], DG = M.diagnostics || {};
+  var i, k;
+
+  /* ---------- static HUD ---------- */
+  $('title').textContent = P.title;
+  var stEl = $('status'), ds = P.data_status || 'estimated';
+  stEl.textContent = ds === 'measured' ? T.stMea : ds === 'mixed' ? T.stMix : T.stEst;
+  if (ds === 'measured') stEl.className = 'measured';
+  $('k1l').textContent = T.takt; $('k1').textContent = ft(TAKT); $('k1s').textContent = T.perUnit + UNIT + ' · ' + nf(DEM) + '/' + T.day;
+  $('k2l').textContent = T.lead; $('k2').textContent = ft(M.lead_time_s); $('k2s').textContent = !M.inventory_counted ? T.noInv : M.lead_time_s >= AVAIL ? T.wdays : '';
+  $('k3l').textContent = T.va; $('k3').textContent = ft(M.value_added_s); $('k3s').textContent = T.perUnit + UNIT;
+  $('k4l').textContent = T.pce; $('k4').textContent = M.inventory_counted ? nf(M.flow_efficiency_pct, M.flow_efficiency_pct < 1 ? 3 : 1) + '%' : '—'; $('k4s').textContent = M.inventory_counted ? T.ofLead : T.needInv;
+  $('k5l').textContent = T.bn; $('k5').textContent = C.name; $('k5').className = C.over_takt ? 'bad' : 'warn';
+  $('k5s').textContent = ft(C.effective_cycle_s) + ' · ' + (C.over_takt ? T.over : T.under);
+  $('k6l').textContent = T.live;
+  $('bPlay').textContent = T.pause; $('bReset').textContent = T.reset; $('bView').textContent = T.view; $('bNotes').textContent = T.notes;
+
+  /* ---------- ladder ---------- */
+  $('ladT').textContent = T.ladder;
+  $('ladS').innerHTML = T.lead + ' <b>' + ft(M.lead_time_s) + '</b> · ' + T.va + ' <b>' + ft(M.value_added_s) + '</b> · ' + T.cap + ' <b>' + nf(M.line_capacity_per_day) + '</b>/' + T.day + ' vs ' + nf(DEM);
+  var rg = $('rungs'), hh = '';
+  for (i = 0; i < n; i++) {
+    hh += '<div class="rung wait"><div class="t">' + ft(SM[i].wait_s) + '</div><div class="b"></div></div>';
+    hh += '<div class="rung proc' + (steps[i].value_added === false ? ' nva' : '') + '" data-i="' + i + '"><div class="t">' + esc(steps[i].name) + '</div><div class="b">' + ft(steps[i].cycle_time_s) + '</div></div>';
+  }
+  hh += '<div class="rung wait"><div class="t">' + ft(M.finished_goods_wait_s) + '</div><div class="b" style="border-right:0"></div></div>';
+  rg.innerHTML = hh;
+
+  if (!window.THREE) { var er = $('err'); er.style.display = 'flex'; er.textContent = T.net; return; }
+
+  /* ================= scene ================= */
+  var GOLD = 0xD4AF37, canvas = $('scene');
+  var renderer = new THREE.WebGLRenderer({canvas: canvas, antialias: true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true;
+  var scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0A0B0D);
+  scene.fog = new THREE.Fog(0x0A0B0D, 60, 220);
+  var camera = new THREE.PerspectiveCamera(40, 1, 0.1, 600);
+  scene.add(new THREE.HemisphereLight(0xFAF9F6, 0x15161a, 0.78));
+  var sun = new THREE.DirectionalLight(0xFFF1D6, 0.95);
+  var SP = 4.3, W = (n + 1) * SP, X0 = -W / 2, BH = 0.62;
+  sun.position.set(-W * 0.2, 22, 14); sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.left = -W / 2 - 6; sun.shadow.camera.right = W / 2 + 6; sun.shadow.camera.top = 14; sun.shadow.camera.bottom = -14; sun.shadow.camera.far = 80;
+  scene.add(sun);
+  var floor = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.MeshStandardMaterial({color: 0x101216, roughness: 0.96}));
+  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+  var grid = new THREE.GridHelper(600, 300, 0x23262c, 0x181a1f); grid.position.y = 0.01; scene.add(grid);
+
+  var mats = {};
+  function std(color, o) { o = o || {}; o.color = color; if (o.roughness == null) o.roughness = 0.62; if (o.metalness == null) o.metalness = 0.2; return new THREE.MeshStandardMaterial(o); }
+  function mat(color) { return mats[color] || (mats[color] = std(color)); }
+  function edges(mesh, color, op) {
+    var l = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), new THREE.LineBasicMaterial({color: color, transparent: true, opacity: op}));
+    mesh.add(l); return l;
+  }
+  function box(w, h, d, color, x, y, z, parent) {
+    var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), typeof color === 'number' ? mat(color) : color);
+    m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; (parent || scene).add(m); return m;
+  }
+  function cyl(r1, r2, h, color, x, y, z, parent, seg) {
+    var m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, seg || 18), typeof color === 'number' ? mat(color) : color);
+    m.position.set(x, y, z); m.castShadow = true; (parent || scene).add(m); return m;
+  }
+  var xs = function (j) { return X0 + (j + 1) * SP; };          // station j
+  var xq = function (j) { return X0 + (j + 1) * SP - SP / 2; };  // buffer before station j (j = n → finished goods)
+
+  /* ---------- the product, and how it changes down the line ---------- */
+  var prod = P.product || {}, SHAPE = prod.shape || 'part';
+  var col = function (v, d) { return new THREE.Color(v || d); };
+  var PT = {};
+  function part(key, kind, geo, material, x, y, z) { PT[key] = {key: key, kind: kind, geo: geo, mat: material, x: x || 0, y: y || 0, z: z || 0}; }
+  var cBody = col(prod.color, {bottle: '#8FBF8A', jar: '#CFE3E8', can: '#C9CED2', box: '#B08D57', bag: '#E4DFD3', part: '#9AA3AE', document: '#F4F1EA'}[SHAPE]);
+  var cLiq = col(prod.liquid_color, '#C8792B'), cCap = col(prod.cap_color, '#D4AF37'), cLab = col(prod.label_color, '#FAF9F6'), cPaint = col(prod.paint_color, '#C8442B');
+  var PH = 0.46;                                                // product height, used by the machines
+  (function () {
+    var lathe = function (pts) { return new THREE.LatheGeometry(pts.map(function (p) { return new THREE.Vector2(p[0], p[1]); }), 20); };
+    var glass = std(cBody, {transparent: true, opacity: 0.46, roughness: 0.12, metalness: 0.1, depthWrite: false});
+    var body;
+    if (SHAPE === 'bottle') {
+      body = lathe([[0, 0], [0.085, 0], [0.09, 0.02], [0.09, 0.26], [0.076, 0.31], [0.036, 0.37], [0.032, 0.44], [0.037, 0.445], [0.037, 0.46], [0, 0.46]]);
+      part('body', 'base', body, glass);
+      part('liquid', 'liquid', new THREE.CylinderGeometry(0.078, 0.078, 0.25, 18), std(cLiq, {roughness: 0.3}), 0, 0.145, 0);
+      part('cap', 'drop', new THREE.CylinderGeometry(0.044, 0.044, 0.04, 16), std(cCap, {metalness: 0.6, roughness: 0.35}), 0, 0.47, 0);
+      part('label', 'fade', new THREE.CylinderGeometry(0.094, 0.094, 0.14, 20, 1, true), std(cLab, {side: THREE.DoubleSide}), 0, 0.15, 0);
+    } else if (SHAPE === 'jar') {
+      PH = 0.3;
+      body = lathe([[0, 0], [0.11, 0], [0.12, 0.02], [0.12, 0.2], [0.1, 0.25], [0.1, 0.29], [0, 0.29]]);
+      part('body', 'base', body, glass);
+      part('liquid', 'liquid', new THREE.CylinderGeometry(0.106, 0.106, 0.19, 18), std(cLiq, {roughness: 0.3}), 0, 0.115, 0);
+      part('cap', 'drop', new THREE.CylinderGeometry(0.108, 0.108, 0.045, 18), std(cCap, {metalness: 0.6, roughness: 0.35}), 0, 0.3, 0);
+      part('label', 'fade', new THREE.CylinderGeometry(0.124, 0.124, 0.1, 20, 1, true), std(cLab, {side: THREE.DoubleSide}), 0, 0.11, 0);
+    } else if (SHAPE === 'can') {
+      PH = 0.26;
+      part('body', 'base', new THREE.CylinderGeometry(0.075, 0.075, 0.25, 20), std(cBody, {metalness: 0.85, roughness: 0.28}), 0, 0.125, 0);
+      part('cap', 'drop', new THREE.CylinderGeometry(0.066, 0.076, 0.014, 20), std(0xE8EAEC, {metalness: 0.9, roughness: 0.2}), 0, 0.257, 0);
+      part('label', 'fade', new THREE.CylinderGeometry(0.0775, 0.0775, 0.18, 20, 1, true), std(col(prod.label_color, '#D4AF37'), {side: THREE.DoubleSide}), 0, 0.125, 0);
+    } else if (SHAPE === 'box') {
+      PH = 0.2;
+      part('body', 'base', new THREE.BoxGeometry(0.3, 0.2, 0.24), std(cBody, {roughness: 0.9, metalness: 0}), 0, 0.1, 0);
+      part('cap', 'fade', new THREE.BoxGeometry(0.305, 0.012, 0.05), std(0xE9E4D8), 0, 0.2, 0);
+      part('label', 'fade', new THREE.BoxGeometry(0.11, 0.075, 0.006), std(cLab), 0, 0.11, 0.122);
+    } else if (SHAPE === 'bag') {
+      PH = 0.34; var bg = new THREE.SphereGeometry(0.13, 16, 12); bg.scale(1, 1.3, 0.55);
+      part('body', 'base', bg, std(cBody, {roughness: 0.85, metalness: 0}), 0, 0.17, 0);
+      part('cap', 'fade', new THREE.BoxGeometry(0.2, 0.03, 0.05), std(cCap), 0, 0.335, 0);
+      part('label', 'fade', new THREE.BoxGeometry(0.1, 0.1, 0.006), std(cLab), 0, 0.17, 0.074);
+    } else if (SHAPE === 'document') {
+      PH = 0.03;
+      part('body', 'base', new THREE.BoxGeometry(0.26, 0.012, 0.34), std(cBody, {roughness: 0.95, metalness: 0}), 0, 0.006, 0);
+      part('label', 'fade', new THREE.CylinderGeometry(0.04, 0.04, 0.004, 18), std(col(prod.label_color, '#C8442B')), 0.06, 0.014, 0.09);
+      part('cap', 'fade', new THREE.BoxGeometry(0.1, 0.004, 0.02), std(0x2B5FC8), -0.04, 0.014, -0.1);
+      part('c1', 'drop', new THREE.BoxGeometry(0.26, 0.012, 0.34), std(0xE9E4D8, {roughness: 0.95, metalness: 0}), 0.02, 0.02, 0.01);
+    } else {                                                    // part
+      PH = 0.16;
+      part('body', 'base', new THREE.BoxGeometry(0.3, 0.07, 0.22), std(cBody, {metalness: 0.7, roughness: 0.35}), 0, 0.035, 0);
+      part('c1', 'drop', new THREE.CylinderGeometry(0.06, 0.06, 0.1, 16), std(0x6F7884, {metalness: 0.7, roughness: 0.35}), -0.07, 0.12, 0);
+      part('c2', 'drop', new THREE.BoxGeometry(0.09, 0.09, 0.09), std(0xD4AF37, {metalness: 0.6, roughness: 0.4}), 0.08, 0.115, 0);
+      part('c3', 'drop', new THREE.SphereGeometry(0.035, 12, 10), std(0x2B2E34), -0.07, 0.2, 0);
+      part('label', 'fade', new THREE.BoxGeometry(0.07, 0.004, 0.045), std(cLab), 0.08, 0.073, 0.07);
+    }
+    var pb = PT.body.geo.clone(); pb.scale(1.02, 1.02, 1.02);
+    part('bodyP', 'fade', pb, std(cPaint, {roughness: 0.5}), PT.body.x, PT.body.y, PT.body.z);
+    part('case', 'case', new THREE.BoxGeometry(0.36, 0.3, 0.3), std(0xB08D57, {roughness: 0.9, metalness: 0}), 0, 0.15, 0);
+    part('tape', 'case', new THREE.BoxGeometry(0.365, 0.012, 0.06), std(0xE9E4D8), 0, 0.3, 0);
+  })();
+  function partsOf(st) {
+    if (st.packed) return [PT['case'], PT.tape];
+    var a = [PT.body];
+    if (st.painted) a.push(PT.bodyP);
+    if (st.filled && PT.liquid) a.push(PT.liquid);
+    if (st.capped && PT.cap) a.push(PT.cap);
+    if (st.labeled && PT.label) a.push(PT.label);
+    for (var c = 1; c <= Math.min(st.assembled, 3); c++) if (PT['c' + c]) a.push(PT['c' + c]);
+    return a;
+  }
+  var EFFECT = {fill: 'filled', cap: 'capped', label: 'labeled', paint: 'painted', pack: 'packed', assemble: 'assembled', weld: 'assembled'};
+  var ST = [{filled: false, capped: false, labeled: false, painted: false, packed: false, assembled: 0}];   // ST[j] = state entering step j
+  for (i = 0; i < n; i++) {
+    var nx = {}, cur = ST[i]; for (var key in cur) nx[key] = cur[key];
+    var ef = EFFECT[steps[i].action];
+    if (ef === 'assembled') nx.assembled++; else if (ef) nx[ef] = true;
+    ST.push(nx);
+  }
+  var dummy = new THREE.Object3D();
+  function Batch(list, max) {
+    this.list = list; this.im = [];
+    for (var b = 0; b < list.length; b++) {
+      var im = new THREE.InstancedMesh(list[b].geo, list[b].mat, max);
+      im.count = 0; im.castShadow = true; im.frustumCulled = false; scene.add(im); this.im.push(im);
+    }
+  }
+  Batch.prototype.put = function (idx, x, y, z) {
+    for (var b = 0; b < this.list.length; b++) {
+      var p = this.list[b]; dummy.position.set(x + p.x, y + p.y, z + p.z); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
+      this.im[b].setMatrixAt(idx, dummy.matrix);
+    }
+  };
+  Batch.prototype.commit = function (count) { for (var b = 0; b < this.im.length; b++) { this.im[b].count = count; this.im[b].instanceMatrix.needsUpdate = true; } };
+
+  /* ---------- conveyor ---------- */
+  var bx0 = X0 + 1.5, bx1 = X0 + W - 1.5, BL = bx1 - bx0;
+  box(BL, 0.08, 0.5, 0x15171B, (bx0 + bx1) / 2, BH - 0.04, 0);
+  box(BL, 0.07, 0.04, 0x596170, (bx0 + bx1) / 2, BH + 0.01, 0.27); box(BL, 0.07, 0.04, 0x596170, (bx0 + bx1) / 2, BH + 0.01, -0.27);
+  for (var lx = bx0 + 0.3; lx < bx1; lx += 1.3) { box(0.06, BH - 0.08, 0.06, 0x3A3F48, lx, (BH - 0.08) / 2, 0.22); box(0.06, BH - 0.08, 0.06, 0x3A3F48, lx, (BH - 0.08) / 2, -0.22); }
+  var NCH = Math.floor(BL / 0.45), chev = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, 0.004, 0.4), new THREE.MeshBasicMaterial({color: 0x2A2E36}), NCH);
+  chev.frustumCulled = false; scene.add(chev);
+
+  /* ---------- supplier, customer, production control ---------- */
+  function plant(x) {
+    var g = new THREE.Group(); g.position.set(x, 0, 0); scene.add(g);
+    edges(box(2.6, 1.9, 2.6, 0x1B1E24, 0, 0.95, 0, g), GOLD, 0.7);
+    for (var r = -1; r <= 1; r++) edges(box(0.8, 0.45, 2.6, 0x23272E, r * 0.86, 2.12, 0, g), GOLD, 0.45);
+    box(0.9, 1.0, 0.05, 0x0F1114, x < 0 ? 1.31 : -1.31, 0.5, 0, g).rotation.y = Math.PI / 2;
+  }
+  function truck(x, z) {
+    var g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g);
+    box(2.3, 1.15, 1.0, 0xE9E4D8, -0.35, 0.95, 0, g); box(0.7, 0.85, 0.95, 0xD4AF37, 1.25, 0.72, 0, g); box(0.5, 0.3, 0.9, 0x1B1E24, 1.3, 0.95, 0, g);
+    [-1.1, -0.5, 1.2].forEach(function (wx) { [0.48, -0.48].forEach(function (wz) { cyl(0.2, 0.2, 0.14, 0x15171B, wx, 0.2, wz, g).rotation.x = Math.PI / 2; }); });
+  }
+  plant(X0); plant(X0 + W); truck(X0 + W, 2.4); truck(X0 - 0.2, 2.4);
+  var pcY = 5.6, pcZ = -3.4, pc = box(2.8, 0.9, 1.2, 0x1B1E24, 0, pcY, pcZ); edges(pc, GOLD, 0.9);
+  function dashed(a, b, op) {
+    var l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, b]), new THREE.LineDashedMaterial({color: GOLD, dashSize: 0.35, gapSize: 0.25, transparent: true, opacity: op}));
+    l.computeLineDistances(); scene.add(l);
+  }
+  dashed(new THREE.Vector3(X0 + W, 2.4, 0), new THREE.Vector3(1.4, pcY, pcZ), 0.75);
+  dashed(new THREE.Vector3(-1.4, pcY, pcZ), new THREE.Vector3(X0, 2.4, 0), 0.75);
+
+  /* ---------- people ---------- */
+  function person(vest) {
+    var g = new THREE.Group(), skin = mat(0xD9B08C), dark = mat(0x23262C), v = std(vest, {roughness: 0.8, metalness: 0});
+    box(0.1, 0.42, 0.12, dark, -0.07, 0.21, 0, g); box(0.1, 0.42, 0.12, dark, 0.07, 0.21, 0, g);
+    box(0.3, 0.42, 0.17, v, 0, 0.63, 0, g);
+    var head = new THREE.Mesh(new THREE.SphereGeometry(0.105, 14, 10), skin); head.position.y = 0.96; head.castShadow = true; g.add(head);
+    var hat = new THREE.Mesh(new THREE.SphereGeometry(0.112, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), std(0xE2B93B, {metalness: 0, roughness: 0.75})); hat.position.y = 0.985; g.add(hat);
+    var arms = [];
+    [-0.19, 0.19].forEach(function (ax) {
+      var sh = new THREE.Group(); sh.position.set(ax, 0.8, 0); g.add(sh);
+      box(0.08, 0.36, 0.09, v, 0, -0.16, 0, sh); var hand = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), skin); hand.position.y = -0.36; sh.add(hand);
+      arms.push(sh);
+    });
+    g.rotation.y = Math.PI;                                    // face the line
+    return {g: g, arms: arms, ph: Math.random() * 6};
+  }
+  function animate(pp, working, t) {
+    var a = working ? -1.15 + Math.sin(t * 7 + pp.ph) * 0.3 : -0.05;
+    pp.arms[0].rotation.x += (a - pp.arms[0].rotation.x) * 0.25;
+    pp.arms[1].rotation.x += ((working ? -1.15 - Math.sin(t * 7 + pp.ph) * 0.3 : -0.05) - pp.arms[1].rotation.x) * 0.25;
+  }
+
+  /* ---------- machines: one builder per kind of work ---------- */
+  var liqMat = std(cLiq, {transparent: true, opacity: 0.85, roughness: 0.3}), steel = 0x8A919C, dk = 0x2A2E36;
+  function emis(color, op) { return new THREE.MeshBasicMaterial({color: color, transparent: true, opacity: op == null ? 1 : op, depthWrite: false}); }
+  var top = BH + PH;                                            // top of a product standing on the belt
+  var HEADS = {
+    rinse: function (g) {
+      box(0.06, 1.0, 0.06, steel, -0.4, BH + 0.5, -0.33, g); box(0.06, 1.0, 0.06, steel, 0.4, BH + 0.5, -0.33, g); box(0.9, 0.07, 0.5, steel, 0, BH + 1.0, -0.1, g);
+      var jets = []; for (var j = 0; j < 5; j++) jets.push(cyl(0.012, 0.03, 0.5, emis(0x7CCBFF, 0.7), -0.2 + j * 0.1, BH + 0.72, 0, g, 6));
+      return function (busy, p, t) { for (var j = 0; j < 5; j++) { jets[j].visible = busy; jets[j].scale.y = 0.75 + 0.25 * Math.sin(t * 22 + j * 1.7); } };
+    },
+    fill: function (g) {
+      cyl(0.3, 0.3, 0.55, steel, 0, 1.95, -0.95, g); cyl(0.3, 0.12, 0.2, steel, 0, 1.58, -0.95, g);
+      box(0.08, 0.08, 0.95, steel, 0, 1.5, -0.47, g);
+      var noz = cyl(0.035, 0.02, 0.32, 0xC9CED2, 0, top + 0.3, 0, g), stream = cyl(0.012, 0.012, 0.22, liqMat, 0, top - 0.02, 0, g, 6);
+      return function (busy, p, t) { noz.position.y += ((busy ? top + 0.17 : top + 0.32) - noz.position.y) * 0.3; stream.visible = busy && p > 0.08 && p < 0.92; };
+    },
+    cap: function (g) {
+      box(0.08, 0.08, 0.95, steel, 0, 1.55, -0.47, g); box(0.34, 0.26, 0.3, 0x3A3F48, 0, 1.52, 0, g);
+      var chuck = cyl(0.07, 0.055, 0.2, 0xC9CED2, 0, top + 0.4, 0, g); cyl(0.2, 0.14, 0.24, 0x3A3F48, -0.5, 1.72, -0.95, g);
+      return function (busy, p, t) { var y = busy ? top + 0.4 - 0.27 * Math.min(1, p / 0.55) : top + 0.4; chuck.position.y += (y - chuck.position.y) * 0.4; if (busy) chuck.rotation.y = t * 14; };
+    },
+    label: function (g) {
+      var drum = cyl(0.08, 0.08, 0.3, 0x596170, 0.16, BH + 0.2, -0.2, g), reel = cyl(0.22, 0.22, 0.05, std(cLab), -0.42, 1.62, -0.6, g), reel2 = cyl(0.12, 0.12, 0.05, 0x596170, 0.42, 1.62, -0.6, g);
+      reel.rotation.x = reel2.rotation.x = Math.PI / 2; box(0.9, 0.04, 0.04, 0x596170, 0, 1.62, -0.6, g);
+      return function (busy, p, t) { if (busy) { drum.rotation.y = t * 9; reel.rotation.z = t * 3; reel2.rotation.z = t * 5; } };
+    },
+    inspect: function (g) {
+      box(0.06, 1.05, 0.06, steel, -0.36, BH + 0.52, -0.3, g); box(0.06, 1.05, 0.06, steel, 0.36, BH + 0.52, -0.3, g); box(0.8, 0.06, 0.4, steel, 0, BH + 1.05, -0.12, g);
+      box(0.2, 0.14, 0.22, 0x15171B, 0, BH + 0.95, 0, g); cyl(0.05, 0.06, 0.08, 0x596170, 0, BH + 0.85, 0, g);
+      var beam = box(0.5, 0.008, 0.42, emis(0x54E0A5, 0.55), 0, BH + 0.2, 0, g); beam.castShadow = false;
+      return function (busy, p, t) { beam.visible = busy; beam.position.y = BH + 0.03 + PH * (0.5 + 0.5 * Math.sin(t * 8)); };
+    },
+    pack: function (g) {
+      box(0.06, 1.2, 0.06, steel, -0.45, BH + 0.6, -0.33, g); box(0.06, 1.2, 0.06, steel, 0.45, BH + 0.6, -0.33, g); box(1.0, 0.07, 0.55, steel, 0, BH + 1.2, -0.1, g);
+      var grip = box(0.3, 0.07, 0.26, 0x3A3F48, 0, BH + 1.0, 0, g), rod = box(0.04, 0.5, 0.04, 0xC9CED2, 0, BH + 1.2, 0, g);
+      for (var f = 0; f < 5; f++) box(0.5, 0.03, 0.4, std(0xB08D57, {roughness: 0.9, metalness: 0}), -0.5, 1.47 + f * 0.035, -0.95, g);
+      return function (busy, p, t) { var y = busy ? BH + 1.0 - 0.45 * Math.abs(Math.sin(t * 5)) : BH + 1.0; grip.position.y += (y - grip.position.y) * 0.4; rod.position.y = grip.position.y + 0.28; };
+    },
+    press: function (g) {
+      box(0.1, 1.2, 0.1, steel, -0.4, BH + 0.6, -0.3, g); box(0.1, 1.2, 0.1, steel, 0.4, BH + 0.6, -0.3, g); box(1.0, 0.16, 0.6, 0x3A3F48, 0, BH + 1.25, -0.05, g);
+      var ram = box(0.34, 0.4, 0.34, 0xC9CED2, 0, top + 0.5, 0, g);
+      return function (busy, p, t) { var y = busy ? top + 0.5 - 0.3 * Math.abs(Math.sin(t * 6)) : top + 0.5; ram.position.y += (y - ram.position.y) * 0.5; };
+    },
+    cut: function (g) {
+      box(0.08, 0.08, 0.95, steel, 0, 1.5, -0.47, g);
+      var disc = cyl(0.17, 0.17, 0.02, 0xE8EAEC, 0, top + 0.32, 0, g, 24); disc.rotation.x = Math.PI / 2; box(0.2, 0.2, 0.1, 0x3A3F48, 0, top + 0.45, -0.1, g);
+      return function (busy, p, t) { var y = busy ? top + 0.2 : top + 0.34; disc.position.y += (y - disc.position.y) * 0.3; if (busy) disc.rotation.y = t * 30; };
+    },
+    weld: function (g) {
+      var arm = new THREE.Group(); arm.position.set(0, 1.5, -0.6); g.add(arm); cyl(0.12, 0.14, 0.14, 0x3A3F48, 0, 1.5, -0.6, g);
+      box(0.08, 0.08, 0.62, 0xD4AF37, 0, 0.12, 0.3, arm).rotation.x = 0.5; var tip = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), emis(0xBFE4FF)); tip.position.set(0, top - 1.5 + 0.06, 0.6); arm.add(tip);
+      return function (busy, p, t) { tip.visible = busy; tip.scale.setScalar(0.6 + Math.random() * 1.4); arm.rotation.y = busy ? Math.sin(t * 5) * 0.12 : 0; };
+    },
+    paint: function (g) {
+      box(0.08, 0.08, 0.95, steel, 0, 1.55, -0.47, g); box(0.16, 0.14, 0.2, 0x3A3F48, 0, top + 0.52, 0, g);
+      var cone = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.44, 18, 1, true), emis(cPaint, 0.32)); cone.position.set(0, top + 0.22, 0); g.add(cone);
+      return function (busy, p, t) { cone.visible = busy; cone.material.opacity = 0.22 + 0.14 * Math.sin(t * 15); };
+    },
+    heat: function (g) {
+      box(1.5, 0.08, 0.8, 0x3A3F48, 0, BH + 0.95, 0, g); box(1.5, 0.9, 0.06, 0x3A3F48, 0, BH + 0.5, -0.4, g); box(1.5, 0.5, 0.06, 0x3A3F48, 0, BH + 0.72, 0.4, g);
+      var glow = box(1.4, 0.03, 0.7, emis(0xFF7A2B, 0.8), 0, BH + 0.89, 0, g); glow.castShadow = false;
+      return function (busy, p, t) { glow.material.opacity = busy ? 0.6 + 0.3 * Math.sin(t * 4) : 0.18; };
+    },
+    mix: function (g) {
+      cyl(0.42, 0.42, 0.7, steel, 0, BH + 1.25, 0, g, 24); cyl(0.42, 0.06, 0.25, steel, 0, BH + 0.78, 0, g, 24); cyl(0.03, 0.03, 0.5, 0xC9CED2, 0, BH + 1.8, 0, g);
+      var bl = box(0.5, 0.05, 0.08, 0xD4AF37, 0, BH + 1.66, 0, g); box(0.2, 0.2, 0.2, 0x3A3F48, 0, BH + 2.1, 0, g);
+      return function (busy, p, t) { if (busy) bl.rotation.y = t * 8; };
+    },
+    assemble: function (g) {
+      cyl(0.14, 0.16, 0.16, 0x3A3F48, 0, 1.53, -0.62, g); var arm = new THREE.Group(); arm.position.set(0, 1.62, -0.62); g.add(arm);
+      box(0.09, 0.09, 0.66, 0xD4AF37, 0, 0, 0.33, arm); var fore = box(0.07, 0.5, 0.07, 0xC9CED2, 0, -0.2, 0.64, arm); box(0.14, 0.05, 0.1, 0x15171B, 0, -0.47, 0.64, arm);
+      box(0.4, 0.16, 0.3, 0x596170, -0.55, 1.53, -0.85, g);
+      return function (busy, p, t) { var a = busy ? Math.sin(t * 4.5) * 0.75 - 0.4 : 0; arm.rotation.y += (a - arm.rotation.y) * 0.3; };
+    },
+    test: function (g) {
+      box(0.6, 0.38, 0.04, 0x0F1114, 0, 1.78, -0.62, g); var bars = [];
+      for (var b = 0; b < 4; b++) { var br = box(0.08, 0.2, 0.01, emis(0x54E0A5), -0.19 + b * 0.125, 1.7, -0.595, g); br.castShadow = false; bars.push(br); }
+      box(0.08, 0.08, 0.95, steel, 0, 1.5, -0.47, g); var probe = cyl(0.02, 0.012, 0.3, 0xC9CED2, 0, top + 0.3, 0, g);
+      return function (busy, p, t) { for (var b = 0; b < 4; b++) { bars[b].scale.y = busy ? 0.4 + 0.6 * Math.abs(Math.sin(t * 6 + b)) : 0.2; } probe.position.y += ((busy ? top + 0.12 : top + 0.32) - probe.position.y) * 0.3; };
+    },
+    manual: function (g) {
+      box(0.6, 0.5, 0.04, 0x3A3F48, 0, 1.25, -1.28, g); for (var h = 0; h < 4; h++) box(0.03, 0.2, 0.03, [0xD4AF37, 0xC9CED2, 0xC8442B, 0x54E0A5][h], -0.2 + h * 0.13, 1.25, -1.25, g);
+      return function () {};
+    },
+    work: function (g) {
+      box(0.08, 0.08, 0.95, steel, 0, 1.55, -0.47, g); var hd = box(0.3, 0.2, 0.3, 0xC9CED2, 0, top + 0.4, 0, g);
+      return function (busy, p, t) { var y = busy ? top + 0.26 + 0.1 * Math.sin(t * 8) : top + 0.42; hd.position.y += (y - hd.position.y) * 0.3; };
+    }
+  };
+
+  /* ---------- stations ---------- */
+  var hits = [], rings = [], lamps = [], headUpd = [], opFigs = [], work = [], hitMat = new THREE.MeshBasicMaterial({transparent: true, opacity: 0, depthWrite: false});
+  for (i = 0; i < n; i++) {
+    var g = new THREE.Group(); g.position.set(xs(i), 0, 0); scene.add(g);
+    var isBn = SM[i].is_constraint, bad = SM[i].flag_over, accent = bad ? 0xFF5A3C : isBn ? 0xFFB547 : 0x8A8F99, act = steps[i].action || 'work', man = act === 'manual';
+    var cab = box(1.7, man ? 0.9 : 1.45, 0.75, dk, 0, man ? 0.45 : 0.725, -0.95, g); edges(cab, accent, isBn || bad ? 0.95 : 0.4);
+    box(1.72, 0.07, 0.05, new THREE.MeshBasicMaterial({color: accent}), 0, (man ? 0.9 : 1.45) - 0.035, -0.56, g).castShadow = false;
+    if (!man) { box(0.36, 0.24, 0.02, 0x0F1114, 0.55, 1.1, -0.57, g); box(0.1, 0.03, 0.02, emis(0x54E0A5), 0.5, 1.12, -0.555, g).castShadow = false; }
+    var mN = Math.min(steps[i].machines || 1, 4); for (k = 1; k < mN; k++) box(0.3, 0.3, 0.3, 0x4A505C, -0.7 + k * 0.38, (man ? 0.9 : 1.45) + 0.2, -1.1, g);
+    box(0.03, 0.34, 0.03, 0x596170, 0.78, (man ? 0.9 : 1.45) + 0.2, -1.25, g);
+    var lamp = cyl(0.05, 0.05, 0.1, new THREE.MeshBasicMaterial({color: 0x3A3D44}), 0.78, (man ? 0.9 : 1.45) + 0.42, -1.25, g, 12); lamp.castShadow = false; lamps.push(lamp);
+    headUpd.push((HEADS[act] || HEADS.work)(g));
+    var hit = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.4, 2.6), hitMat); hit.position.set(0, 1.2, -0.2); hit.userData.i = i; g.add(hit); hits.push(hit);
+    var figs = [], oN = steps[i].worker ? 0 : Math.min(steps[i].operators || 0, 3);
+    for (var o = 0; o < oN; o++) { var pp = person(0x2F6FB0); pp.g.position.set((o - (oN - 1) / 2) * 0.55, 0, 0.85); g.add(pp.g); figs.push(pp); }
+    opFigs.push(figs);
+    if (isBn || bad) {
+      var ring = new THREE.Mesh(new THREE.RingGeometry(1.5, 1.68, 48), new THREE.MeshBasicMaterial({color: accent, transparent: true, opacity: 0.8, side: THREE.DoubleSide}));
+      ring.rotation.x = -Math.PI / 2; ring.position.set(0, 0.03, -0.25); g.add(ring); rings.push(ring);
+    }
+    dashed(new THREE.Vector3(0, pcY - 0.45, pcZ), new THREE.Vector3(xs(i), 2.0, -0.95), 0.14);
+    /* the unit being worked on: what came in, plus whatever this step adds */
+    var wg = new THREE.Group(); wg.position.set(xs(i), BH, 0); wg.visible = false; scene.add(wg);
+    var before = partsOf(ST[i]), after = partsOf(ST[i + 1]), baseM = [], added = [];
+    before.forEach(function (p) { var m = new THREE.Mesh(p.geo, p.mat); m.position.set(p.x, p.y, p.z); m.castShadow = true; wg.add(m); baseM.push(m); });
+    after.forEach(function (p) {
+      if (before.indexOf(p) >= 0) return;
+      var mm = p.mat.clone(); mm.transparent = true; var m = new THREE.Mesh(p.geo, mm); m.position.set(p.x, p.y, p.z); m.castShadow = true; wg.add(m);
+      added.push({m: m, p: p, op: p.mat.opacity == null ? 1 : p.mat.opacity});
+    });
+    work.push({g: wg, base: baseM, added: added, spin: act === 'label' || act === 'paint'});
+  }
+  function showWork(wk, busy, p, t) {
+    wk.g.visible = busy; if (!busy) return;
+    wk.g.rotation.y = wk.spin ? p * Math.PI * 4 : 0;
+    var packed = false;
+    for (var a = 0; a < wk.added.length; a++) {
+      var ad = wk.added[a], kd = ad.p.kind, m = ad.m;
+      if (kd === 'liquid') { var s = Math.max(0.02, Math.min(1, p / 0.9)), hgt = ad.p.geo.parameters.height; m.scale.y = s; m.position.y = ad.p.y - hgt / 2 + hgt * s / 2; }
+      else if (kd === 'drop') { var q = Math.min(1, p / 0.6); m.position.y = ad.p.y + (1 - q) * 0.3; m.material.opacity = ad.op * Math.min(1, p * 6); }
+      else if (kd === 'case') { packed = true; var c = Math.max(0, (p - 0.45) / 0.55); m.visible = c > 0; m.scale.set(1, Math.max(0.05, c), 1); m.position.y = ad.p.y * Math.max(0.05, c) + (ad.p.key === 'tape' ? ad.p.y * 0 : 0); if (ad.p.key === 'tape') { m.visible = p > 0.93; m.position.y = ad.p.y; m.scale.y = 1; } }
+      else m.material.opacity = ad.op * Math.min(1, p * 1.3);
+    }
+    if (packed) for (var b = 0; b < wk.base.length; b++) wk.base[b].visible = p < 0.8;
+  }
+
+  /* shared workers: one figure per person, walking between the steps they cover */
+  var WG = {};
+  WK.forEach(function (w) {
+    var list = [];
+    for (var f = 0; f < Math.min(w.count, 6); f++) {
+      var pp = person(0xD4AF37), off = (f - (Math.min(w.count, 6) - 1) / 2) * 0.5, hx = xs(w.step_indexes[Math.min(f, w.step_indexes.length - 1)]) + off;
+      pp.g.position.set(hx, 0, 0.85); scene.add(pp.g); pp.off = off; list.push(pp);
+    }
+    WG[w.name] = list;
+  });
+
+  /* ---------- buffers: product standing on accumulation tables ---------- */
+  var maxInv = M.finished_goods_inventory || 0;
+  for (i = 0; i < n; i++) maxInv = Math.max(maxInv, steps[i].inventory_before || 0);
+  var PER = Math.max(1, Math.ceil(maxInv / 16)), SLOTS = 20, MAXCR = 36;
+  var crateGeo = new THREE.BoxGeometry(0.36, 0.3, 0.36), crateMat = std(0xB08D57, {roughness: 0.9, metalness: 0}), buffers = [];
+  for (i = 0; i <= n; i++) {
+    box(1.45, 0.05, 1.1, 0x30353D, xq(i), BH - 0.02, 0); box(1.45, 0.06, 0.03, 0x596170, xq(i), BH + 0.03, 0.56); box(1.45, 0.06, 0.03, 0x596170, xq(i), BH + 0.03, -0.56);
+    [[-0.6, 0.45], [0.6, 0.45], [-0.6, -0.45], [0.6, -0.45]].forEach(function (c) { box(0.06, BH - 0.05, 0.06, 0x3A3F48, xq(i) + c[0], (BH - 0.05) / 2, c[1]); });
+    box(1.3, 0.1, 1.0, 0x3B3226, xq(i), 0.05, -1.5);
+    var cr = new THREE.InstancedMesh(crateGeo, crateMat, MAXCR); cr.count = 0; cr.castShadow = true; cr.frustumCulled = false; cr.position.set(xq(i), 0.1, -1.5); scene.add(cr);
+    buffers.push({batch: new Batch(partsOf(ST[i]), SLOTS), crates: cr, shown: -1});
+  }
+  function setBuffer(j, units) {
+    var shown = units > 0 ? Math.ceil(units / PER) : 0, b = buffers[j];
+    if (shown === b.shown) return; b.shown = shown;
+    var onTable = Math.min(SLOTS, shown), cN = Math.min(MAXCR, Math.ceil(Math.max(0, shown - SLOTS) / 4));
+    for (var s = 0; s < onTable; s++) b.batch.put(s, xq(j) + 0.5 - (s % 5) * 0.25, BH + 0.005, 0.375 - Math.floor(s / 5) * 0.25);
+    b.batch.commit(onTable);
+    for (s = 0; s < cN; s++) {
+      var layer = Math.floor(s / 6), q = s % 6; dummy.position.set((q % 3 - 1) * 0.4, 0.15 + layer * 0.31, (Math.floor(q / 3) - 0.5) * 0.4); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
+      b.crates.setMatrixAt(s, dummy.matrix);
+    }
+    b.crates.count = cN; b.crates.instanceMatrix.needsUpdate = true;
+  }
+
+  /* ---------- product moving on the belt ---------- */
+  var MOV = 14, movers = [], moving = [], lastTok = {};
+  for (i = 0; i <= n; i++) { movers.push(new Batch(partsOf(ST[i]), MOV)); moving.push([]); }
+  function fly(a, b, state, key, now) {
+    if (now - (lastTok[key] || 0) < 0.13 || moving[state].length >= MOV) return; lastTok[key] = now;
+    moving[state].push({a: a, b: b, t: 0, d: Math.max(0.25, Math.abs(b - a) / 6.5)});
+  }
+
+  /* ---------- labels ---------- */
+  var labels = [], lroot = $('labels');
+  function label(cls, html, x, y, z) {
+    var el = document.createElement('div'); el.className = 'lbl ' + cls; el.innerHTML = html; lroot.appendChild(el);
+    var o = {el: el, p: new THREE.Vector3(x, y, z)}; labels.push(o); return o;
+  }
+  label('end', '<b>' + esc(P.supplier || T.supplier) + '</b>', X0, 2.95, 0);
+  label('end', '<b>' + esc(P.customer || T.customer) + '</b><small>' + nf(DEM) + ' / ' + T.day + '</small>', X0 + W, 2.95, 0);
+  label('end', '<b>' + T.control + '</b>', 0, pcY + 0.75, pcZ);
+  var qLabels = [];
+  for (i = 0; i < n; i++) {
+    label('st' + (SM[i].flag_over ? ' over' : SM[i].is_constraint ? ' bn' : ''), '<b>' + esc(steps[i].name) + '</b><small>C/T ' + ft(steps[i].cycle_time_s) + '</small>', xs(i), 2.75, -0.6);
+    qLabels.push(label('q', '', xq(i), 0.02, 1.0));
+  }
+  qLabels.push(label('q', '', xq(n), 0.02, 1.0));
+
+  /* ================= simulation (deterministic, push) ================= */
+  var sim, speed = 1, playing = true, mult = 1, simTakt = TAKT;
+  function resetSim() {
+    sim = {t: 0, rel: 0, ship: 0, q: [], slots: [], carry: [], fig: [], wbusy: {}, fg: M.finished_goods_inventory || 0, shipped: 0, owed: 0, done: 0};
+    for (var j = 0; j < n; j++) {
+      sim.q.push(steps[j].inventory_before || 0);
+      var a = [], c = [], f = []; for (var m = 0; m < (steps[j].machines || 1); m++) { a.push(-1); c.push(0); f.push(-1); }
+      sim.slots.push(a); sim.carry.push(c); sim.fig.push(f);
+    }
+    WK.forEach(function (w) { var b = []; for (var m = 0; m < w.count; m++) b.push(-1); sim.wbusy[w.name] = b; });
+  }
+  resetSim();
+  var minP = Infinity; for (i = 0; i < n; i++) minP = Math.min(minP, SM[i].unit_process_s);
+  var SUB = Math.min(minP, TAKT / 2) / 2;
+  function tick(dt, now) {
+    var j, m, sl, w, f;
+    sim.t += dt; sim.rel += dt;
+    while (sim.rel >= simTakt) { sim.rel -= simTakt; sim.q[0]++; fly(bx0, xq(0), 0, 'r', now); }
+    for (j = 0; j < n; j++) {                       // finish work
+      sl = sim.slots[j];
+      for (m = 0; m < sl.length; m++) {
+        sim.carry[j][m] = 0;
+        if (sl[m] < 0) continue;
+        sl[m] -= dt;
+        if (sl[m] <= 0) {
+          sim.carry[j][m] = sl[m]; sl[m] = -1;
+          w = steps[j].worker; if (w) sim.wbusy[w][sim.fig[j][m]] = -1;
+          if (j < n - 1) sim.q[j + 1]++; else { sim.fg++; sim.done++; }
+          fly(xs(j), xq(j + 1), j + 1, 's' + j, now);
+        }
+      }
+    }
+    for (j = n - 1; j >= 0; j--) {                  // start work, downstream first
+      sl = sim.slots[j]; w = steps[j].worker;
+      for (m = 0; m < sl.length; m++) {
+        if (sl[m] >= 0 || sim.q[j] <= 0) continue;
+        if (w) { f = sim.wbusy[w].indexOf(-1); if (f < 0) continue; sim.wbusy[w][f] = j; sim.fig[j][m] = f; }
+        sim.q[j]--; sl[m] = Math.max(0.0001, SM[j].unit_process_s + sim.carry[j][m]);
+        fly(xq(j), xs(j), j, 'i' + j, now);
+      }
+    }
+    if (sim.done > 0 || sim.fg > 0) { sim.ship += dt; while (sim.ship >= simTakt) { sim.ship -= simTakt; sim.owed++; } }
+    while (sim.owed > 0 && sim.fg > 0) { sim.owed--; sim.fg--; sim.shipped++; fly(xq(n), bx1, n, 'c', now); }
+  }
+  function clock(s) {
+    var a = Math.floor(s / 3600), b = Math.floor(s % 3600 / 60), c = Math.floor(s % 60);
+    return (a < 10 ? '0' : '') + a + ':' + (b < 10 ? '0' : '') + b + ':' + (c < 10 ? '0' : '') + c;
+  }
+
+  /* ================= panels ================= */
+  var selected = -1, panel = $('panel');
+  function select(j) {
+    selected = j;
+    var rs = document.querySelectorAll('.rung.proc');
+    for (var r = 0; r < rs.length; r++) rs[r].classList.toggle('sel', +rs[r].getAttribute('data-i') === j);
+    if (j < 0) { panel.hidden = true; return; }
+    panel.hidden = false; renderPanel();
+  }
+  function row(a, b) { return '<tr><td>' + a + '</td><td>' + b + '</td></tr>'; }
+  function renderPanel() {
+    if (selected < 0) return;
+    var s = steps[selected], m = SM[selected], isBn = m.is_constraint, wk = null, others = '';
+    if (s.worker) { for (var q = 0; q < WK.length; q++) if (WK[q].name === s.worker) wk = WK[q]; others = wk.steps.filter(function (x) { return x !== s.name; }).join(', '); }
+    var wtag = isBn && C.kind === 'worker' ? ' · ' + T.tagW : '';
+    var tag = m.flag_over ? '<span class="tag over">' + T.tagOver + (isBn ? ' · ' + T.tagBn : '') + wtag + '</span>' : isBn ? '<span class="tag">' + T.tagBn + wtag + '</span>' : '<span class="tag fine">' + T.tagOk + '</span>';
+    var need = '', cn = DG.constraint_needs;
+    if (isBn && C.over_takt && cn && C.kind === 'step') need = row(T.need, T.needC + ft(cn.cycle_time_s_at_current_uptime) + (cn.uptime_alone_is_enough ? '<br>' + T.or + T.needU + nf(cn.uptime_pct_at_current_cycle, 1) + '%' : '') + '<br>' + T.or + nf(cn.machines_at_current_cycle_and_uptime) + T.needM);
+    var html = '<button class="x" id="px">×</button><h2>' + esc(s.name) + '</h2>' + tag + '<table>' +
+      row(T.ct, ft(s.cycle_time_s)) + row(T.ect, ft(m.effective_cycle_s) + ' <small>(takt ' + ft(TAKT) + ')</small>') +
+      row(T.capd, nf(m.capacity_per_day) + ' <small>/ ' + nf(DEM) + '</small>') + row(T.util, nf(m.load_pct) + '%') + need +
+      row(T.spare, nf(m.spare_min_per_day, 0) + ' min') +
+      row(T.mach, nf(s.machines || 1)) + (wk ? row(T.worker, esc(s.worker) + (wk.count > 1 ? ' ×' + wk.count : '') + (others ? '<br><small>' + T.shared + ' ' + esc(others) + '</small>' : '')) + row(T.wload, nf(wk.load_pct) + '%') : row(T.ops, nf(s.operators || 0))) +
+      row(T.up, nf(s.uptime_pct == null ? 100 : s.uptime_pct) + '%') +
+      (s.changeover_min ? row(T.co, nf(s.changeover_min, 1) + ' min') + row(T.coPos, nf(m.changeovers_possible_per_day)) + row(T.coLost, nf(m.units_lost_per_changeover)) : '') +
+      row(T.inv, nf(s.inventory_before || 0) + ' <small>(' + ft(m.wait_s) + ')</small>') +
+      row(T.q, '<span id="pq">' + nf(sim.q[selected]) + '</span>') + row(T.vaY, s.value_added === false ? T.no : T.yes) +
+      row(T.src, esc(s.source || ds)) + '</table>' + (isBn ? '<p>' + (C.kind === 'worker' ? T.whyW + ft(C.effective_cycle_s) + ' ' + T.perUnit + UNIT + '.' : T.why) + '</p>' : '') + (s.note ? '<p>' + esc(s.note) + '</p>' : '');
+    panel.innerHTML = html; $('px').onclick = function () { select(-1); };
+  }
+  rg.addEventListener('click', function (ev) { var r = ev.target.closest('.rung.proc'); if (r) select(+r.getAttribute('data-i')); });
+
+  var notes = $('notes'), review = $('review');
+  function li(a) { return a && a.length ? a.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') : '<li>' + T.none + '</li>'; }
+  var lim = [T.m1, T.m2, T.m3]; if (WK.length) lim.push(T.m6); lim.push(T.m4, T.m7a + nf(PER) + T.m7b, T.m8, T.m5);
+  notes.innerHTML = '<button class="x" id="nx">×</button><h3 style="margin-top:0">' + T.nA + '</h3><ul>' + li(P.assumptions) + '</ul><h3>' + T.nQ + '</h3><ul>' + li(P.open_questions) + '</ul><h3>' + T.nM + '</h3><ul>' + li(lim) + '</ul>';
+  $('nx').onclick = function () { notes.hidden = true; };
+  $('bNotes').onclick = function () { notes.hidden = !notes.hidden; review.hidden = true; };
+  if (P.review && P.review.length) {
+    var rb = $('bReview'); rb.hidden = false; rb.textContent = T.review;
+    review.innerHTML = '<button class="x" id="rx">×</button><h2>' + T.review + '</h2><div class="sub">' + T.revSub + '</div>' + P.review.map(function (f, idx) {
+      return '<div class="find"><b><i>' + (idx + 1) + '</i>' + esc(f.title) + '</b><p><span>' + T.ev + '</span>' + esc(f.evidence) + '</p>' +
+        (f.meaning ? '<p><span>' + T.mean + '</span>' + esc(f.meaning) + '</p>' : '') + '<p><span>' + T.chk + '</span>' + esc(f.check) + '</p></div>';
+    }).join('');
+    $('rx').onclick = function () { review.hidden = true; };
+    rb.onclick = function () { review.hidden = !review.hidden; notes.hidden = true; };
+  }
+
+  /* controls */
+  $('bPlay').onclick = function () { playing = !playing; this.textContent = playing ? T.pause : T.play; };
+  $('bReset').onclick = function () { resetSim(); for (var s = 0; s <= n; s++) moving[s].length = 0; };
+  var loads = [1, 1.5, 2], bl = $('bLoad');
+  function setLoad(m) { mult = m; simTakt = TAKT / m; bl.textContent = T.load + ' ×' + nf(m, 1); bl.classList.toggle('on', m !== 1); }
+  bl.onclick = function () { setLoad(loads[(loads.indexOf(mult) + 1) % loads.length]); };
+  setLoad(1);
+  var sb = document.querySelectorAll('[data-speed]');
+  for (i = 0; i < sb.length; i++) sb[i].onclick = function () {
+    speed = +this.getAttribute('data-speed'); for (var b = 0; b < sb.length; b++) sb[b].classList.toggle('on', sb[b] === this);
+  };
+
+  /* ================= camera ================= */
+  var cam = {theta: 0.3, phi: 1.02, r: 30, tx: 0, ty: 1.3, auto: true}, home;
+  function fit() {
+    var w = window.innerWidth, h = window.innerHeight;
+    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+    var hf = 2 * Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect);
+    var portrait = camera.aspect < 0.9, th = portrait ? 1.02 : 0.3;
+    cam.r = Math.max(14, (W / 2 * Math.cos(th) + 3.5) / Math.tan(hf / 2) * (portrait ? 1.3 : 1.18));
+    if (!home || home.portrait !== portrait) { cam.theta = th; cam.phi = portrait ? 0.98 : 1.02; }
+    home = {theta: th, phi: portrait ? 0.98 : 1.02, r: cam.r, portrait: portrait};
+  }
+  fit(); window.addEventListener('resize', fit);
+  var t0 = performance.now();
+  $('bView').onclick = function () { cam.theta = home.theta; cam.phi = home.phi; cam.r = home.r; cam.auto = true; t0 = performance.now(); };
+  var ptrs = {}, moved = 0, pinch = 0;
+  canvas.addEventListener('pointerdown', function (e) { ptrs[e.pointerId] = {x: e.clientX, y: e.clientY}; moved = 0; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', function (e) {
+    var p = ptrs[e.pointerId]; if (!p) return;
+    var ids = Object.keys(ptrs);
+    if (ids.length === 1) {
+      var dx = e.clientX - p.x, dy = e.clientY - p.y; moved += Math.abs(dx) + Math.abs(dy);
+      if (moved > 4) { cam.auto = false; cam.theta -= dx * 0.006; cam.phi = Math.max(0.25, Math.min(1.5, cam.phi - dy * 0.005)); }
+    }
+    p.x = e.clientX; p.y = e.clientY;
+    if (ids.length === 2) {
+      var a = ptrs[ids[0]], b = ptrs[ids[1]], d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch) { cam.r = Math.max(4, Math.min(260, cam.r * pinch / d)); cam.auto = false; } pinch = d; moved = 99;
+    }
+  });
+  canvas.addEventListener('pointerup', function (e) { var had = ptrs[e.pointerId]; delete ptrs[e.pointerId]; pinch = 0; if (had && moved <= 4) pick(e.clientX, e.clientY); });
+  canvas.addEventListener('pointercancel', function (e) { delete ptrs[e.pointerId]; pinch = 0; });
+  canvas.addEventListener('wheel', function (e) { e.preventDefault(); cam.auto = false; cam.r = Math.max(4, Math.min(260, cam.r * (1 + Math.sign(e.deltaY) * 0.08))); }, {passive: false});
+  var ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  function pick(x, y) {
+    ndc.set(x / window.innerWidth * 2 - 1, -(y / window.innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);
+    var hit = ray.intersectObjects(hits, false);
+    if (hit.length) { select(hit[0].object.userData.i); cam.auto = false; focusX = xs(hit[0].object.userData.i); }
+  }
+  var focusX = null;
+
+  /* ================= loop ================= */
+  var last = t0, hudT = 0, v = new THREE.Vector3(), beltOff = 0;
+  function frame(now) {
+    var dtR = Math.min(0.1, (now - last) / 1000); last = now; var sec = now / 1000, j, m;
+    if (playing) {
+      var left = dtR * speed * TAKT * 2;
+      while (left > 1e-9) { var d = Math.min(SUB, left); tick(d, sec); left -= d; }
+      beltOff = (beltOff + dtR * 1.4) % 0.45;
+    }
+    for (j = 0; j < NCH; j++) { dummy.position.set(bx0 + j * 0.45 + beltOff, BH + 0.003, 0); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); chev.setMatrixAt(j, dummy.matrix); }
+    chev.instanceMatrix.needsUpdate = true;
+    for (j = 0; j < n; j++) {
+      var sl = sim.slots[j], busy = false, prog = 0;
+      for (m = 0; m < sl.length; m++) if (sl[m] >= 0) { if (!busy) prog = 1 - sl[m] / SM[j].unit_process_s; busy = true; }
+      var vis = busy && playing;
+      lamps[j].material.color.setHex(busy ? 0x54E0A5 : sim.q[j] > 0 ? 0xFFB547 : 0x3A3D44);
+      headUpd[j](vis, prog, sec); showWork(work[j], busy, Math.max(0, Math.min(1, prog)), sec);
+      for (m = 0; m < opFigs[j].length; m++) animate(opFigs[j][m], vis, sec);
+      setBuffer(j, sim.q[j]);
+    }
+    setBuffer(n, sim.fg);
+    for (var wn in WG) for (m = 0; m < WG[wn].length; m++) {
+      var fg = WG[wn][m], at = sim.wbusy[wn][m], tx = at >= 0 ? xs(at) + fg.off : fg.g.position.x, dx = tx - fg.g.position.x;
+      fg.g.position.x += dx * Math.min(1, dtR * 7); fg.g.position.y = Math.abs(dx) > 0.05 ? Math.abs(Math.sin(sec * 14)) * 0.04 : 0;
+      animate(fg, at >= 0 && Math.abs(dx) < 0.1 && playing, sec);
+    }
+    for (j = 0; j < rings.length; j++) rings[j].material.opacity = 0.45 + 0.4 * Math.sin(sec * 3.2);
+    for (j = 0; j <= n; j++) {
+      var arr = moving[j], cnt = 0;
+      for (m = arr.length - 1; m >= 0; m--) { arr[m].t += dtR / arr[m].d; if (arr[m].t >= 1) arr.splice(m, 1); }
+      for (m = 0; m < arr.length; m++) movers[j].put(cnt++, arr[m].a + (arr[m].b - arr[m].a) * arr[m].t, BH + 0.005, 0);
+      movers[j].commit(cnt);
+    }
+    var th = cam.auto ? cam.theta + 0.16 * Math.sin((now - t0) / 1000 * 0.22) : cam.theta;
+    var wantTx = focusX != null ? focusX : (!panel.hidden && window.innerWidth > 900) ? Math.min(5, W * 0.11) : 0; cam.tx += (wantTx - cam.tx) * 0.08;
+    camera.position.set(cam.tx + cam.r * Math.sin(cam.phi) * Math.sin(th), cam.ty + cam.r * Math.cos(cam.phi), cam.r * Math.sin(cam.phi) * Math.cos(th));
+    camera.lookAt(cam.tx, cam.ty, 0);
+    renderer.render(scene, camera);
+    var w = window.innerWidth, h = window.innerHeight;
+    for (j = 0; j < labels.length; j++) {
+      var L = labels[j]; v.copy(L.p).project(camera);
+      if (v.z > 1) { L.el.style.display = 'none'; continue; }
+      L.el.style.display = ''; L.el.style.left = ((v.x + 1) / 2 * w) + 'px'; L.el.style.top = ((1 - v.y) / 2 * h) + 'px';
+    }
+    hudT += dtR;
+    if (hudT > 0.25) {
+      hudT = 0;
+      var wip = 0; for (j = 0; j < n; j++) { wip += sim.q[j]; for (m = 0; m < sim.slots[j].length; m++) if (sim.slots[j][m] >= 0) wip++; qLabels[j].el.textContent = nf(sim.q[j]); }
+      qLabels[n].el.textContent = T.fg + ' ' + nf(sim.fg);
+      var late = Math.max(0, sim.owed - 1), asked = sim.shipped + late, met = asked ? sim.shipped / asked * 100 : 100;
+      $('k6').textContent = nf(met, 1) + '%'; $('k6').className = met < 99.95 ? 'bad' : 'ok';
+      $('k6s').textContent = T.met + ' · ' + T.wip + ' ' + nf(wip) + (late ? ' · ' + T.backlog + ' ' + nf(late) : '') + ' · ' + clock(sim.t);
+      var pq = $('pq'); if (pq && selected >= 0) pq.textContent = nf(sim.q[selected]);
+    }
+    requestAnimationFrame(frame);
+  }
+  $('bView').addEventListener('click', function () { focusX = null; });
+  window.__vsm = {sim: function () { return sim; }, tick: tick, select: select, setLoad: setLoad, reset: resetSim,
+    look: function (x, r, th, ph) { focusX = x; cam.r = r; cam.auto = false; if (th != null) cam.theta = th; if (ph != null) cam.phi = ph; }, xs: xs,
+    camState: function () { return {tx: cam.tx, r: cam.r, theta: cam.auto ? cam.theta + 0.16 * Math.sin((performance.now() - t0) / 1000 * 0.22) : cam.theta, phi: cam.phi}; },
+    setCam: function (o) { cam.auto = false; focusX = o.tx; cam.tx = o.tx; cam.r = o.r; cam.theta = o.theta; cam.phi = o.phi; }};
+  if (window.innerWidth > 900) select(BN);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

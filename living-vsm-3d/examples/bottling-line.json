@@ -1,0 +1,114 @@
+{
+  "title": "Bottling line (example)",
+  "lang": "en",
+  "unit": "bottle",
+  "data_status": "estimated",
+  "supplier": "Glass supplier",
+  "customer": "Distribution center",
+  "product": {
+    "shape": "bottle",
+    "color": "#8FBF8A",
+    "liquid_color": "#C8792B",
+    "cap_color": "#D4AF37",
+    "label_color": "#FAF9F6"
+  },
+  "demand": {
+    "units_per_day": 9000,
+    "available_time_s_per_day": 27000
+  },
+  "steps": [
+    {
+      "name": "Rinse",
+      "action": "rinse",
+      "cycle_time_s": 2.2,
+      "operators": 1,
+      "uptime_pct": 97,
+      "inventory_before": 1800
+    },
+    {
+      "name": "Fill",
+      "action": "fill",
+      "cycle_time_s": 2.6,
+      "operators": 1,
+      "uptime_pct": 92,
+      "inventory_before": 600
+    },
+    {
+      "name": "Cap",
+      "action": "cap",
+      "cycle_time_s": 2.4,
+      "operators": 1,
+      "uptime_pct": 96,
+      "inventory_before": 150
+    },
+    {
+      "name": "Label",
+      "action": "label",
+      "cycle_time_s": 3.1,
+      "operators": 1,
+      "uptime_pct": 90,
+      "changeover_min": 25,
+      "inventory_before": 2400
+    },
+    {
+      "name": "Inspect",
+      "action": "inspect",
+      "cycle_time_s": 1.8,
+      "operators": 1,
+      "uptime_pct": 99,
+      "inventory_before": 300,
+      "value_added": false
+    },
+    {
+      "name": "Pack",
+      "action": "pack",
+      "cycle_time_s": 2.5,
+      "operators": 2,
+      "uptime_pct": 95,
+      "inventory_before": 900
+    }
+  ],
+  "finished_goods_inventory": 4500,
+  "assumptions": [
+    "Invented example data for practice. It does not describe a real plant.",
+    "One shift of 7.5 working hours per day.",
+    "Cycle times are per bottle.",
+    "Uptime figures are rough estimates, not downtime logs."
+  ],
+  "open_questions": [
+    "How long does the labeler really run between stops?",
+    "Is the 2,400-bottle queue before Label typical, or a snapshot of one bad day?"
+  ],
+  "review": [
+    {
+      "title": "The labeler cannot meet takt, and better uptime alone will not fix it",
+      "evidence": "Label needs 3.4 s per bottle against a takt of 3.0 s. That caps the line at 7,838 bottles a day against a demand of 9,000, a gap of 1,162. Even at 100% uptime its 3.1 s cycle is above takt.",
+      "meaning": "Closing the gap takes a 2.7 s cycle at today's uptime, or about 67 minutes of overtime every day. A second labeler would also close it, but that is the last option to look at, not the first.",
+      "check": "Time 30 labeler cycles with a stopwatch. Log every stop for one full shift with its cause and duration. Find out whether 3.1 s is the machine's rated speed or a setting someone turned down."
+    },
+    {
+      "title": "Finished goods are hiding the shortfall, for about four days",
+      "evidence": "4,500 bottles of finished goods are half a day of demand and 42.2% of the lead time. With the line 1,162 bottles short each day, that stock runs out in about 3.9 days.",
+      "meaning": "Until then the customer sees nothing wrong, so the problem looks smaller than it is.",
+      "check": "Ask how finished goods have trended over the last two weeks, and how often the line has run overtime to refill them."
+    },
+    {
+      "title": "Upstream is building a queue the labeler cannot empty",
+      "evidence": "Rinse, Fill and Cap can each make more than the labeler can take: 11,904, 9,553 and 10,800 bottles a day against 7,838. 2,400 bottles already wait before Label. Releasing at the demand rate adds about 155 more every hour.",
+      "meaning": "Running the upstream machines flat out does not ship one more bottle. It adds inventory and hides the constraint.",
+      "check": "Find out what tells Rinse to start: a schedule, or the labeler's pace. Count the queue before Label at the start and at the end of a shift."
+    },
+    {
+      "title": "Fill is next in line, with little to spare",
+      "evidence": "Fill is loaded at 94.2% of demand and is the next slowest step, 18% behind the labeler. Once Label is fixed, Fill caps the line at 9,553 bottles a day. Its uptime is 92%.",
+      "meaning": "A fix at Label that ignores Fill moves the bottleneck one station upstream.",
+      "check": "Log filler stops on the same shift as the labeler's. Compare the two lists before spending anything on either machine."
+    },
+    {
+      "title": "The labeler has no time for changeovers",
+      "evidence": "A 25-minute changeover costs about 435 bottles on a station that is already 67 minutes short every day. The numbers leave room for zero changeovers.",
+      "meaning": "Every label change deepens the shortfall, which pushes planning toward long runs and more finished goods.",
+      "check": "Count the real changeovers per day and film one from start to finish."
+    }
+  ]
+}
