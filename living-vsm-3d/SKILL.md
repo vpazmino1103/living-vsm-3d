@@ -105,3 +105,7 @@ Keep it under 250 words unless asked for more. Do not recommend solutions the da
 - The line is drawn straight and the machines are illustrative. It is a map of the flow, not a drawing of the plant.
 - One product family per map. Up to 14 steps; group minor steps together.
 - The page loads its 3D engine from a public CDN, so the first open needs an internet connection.
+
+## Going further
+
+When the person asks for a photoreal still, the real plant layout, richer materials or a current-to-future-state reveal, read `references/going-further.md`. The page runs on the current three.js release, so those tools work with it.

@@ -45,7 +45,11 @@ This is a first draft to challenge at the gemba, not a time study.
 - The simulation is simple push flow. It does not model batches, changeovers, shifts, rework, walking time or variation.
 - The line is drawn straight and the machines are illustrative. It shows the flow, not your plant layout.
 - Use public or invented data when you share a map. Ask before publishing a company's process data.
-- The page loads its 3D engine from a public CDN, so the first open needs an internet connection.
+- The page loads its 3D engine (the current three.js release) from a public CDN, so the first open needs an internet connection.
+
+## Going further
+
+The page runs on the current three.js release, so newer free tools plug into it: a photoreal still with three-gpu-pathtracer, the real plant layout with openPlan3D or That Open Engine, and TSL materials. See [`going-further.md`](living-vsm-3d/references/going-further.md).
 
 ## En español
 

@@ -118,10 +118,11 @@
 <div id="err"></div>
 
 <script>window.VSM = /*__VSM_DATA__*/null;</script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
 <script>
-(function () {
+window.__vsmStart = function () {
   'use strict';
+  if (window.__vsmStarted) return; window.__vsmStarted = true;
   var D = window.VSM, P = D.process, M = D.metrics;
   var ES = P.lang === 'es';
   var T = ES ? {
@@ -211,15 +212,19 @@
 
   /* ================= scene ================= */
   var GOLD = 0xD4AF37, canvas = $('scene');
+  /* Same look as the original r128 page: linear output, no color management (current three.js turns both on). */
+  if (THREE.ColorManagement) THREE.ColorManagement.enabled = false;
   var renderer = new THREE.WebGLRenderer({canvas: canvas, antialias: true});
+  if ('outputColorSpace' in renderer) renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
   var scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0A0B0D);
   scene.fog = new THREE.Fog(0x0A0B0D, 60, 220);
   var camera = new THREE.PerspectiveCamera(40, 1, 0.1, 600);
-  scene.add(new THREE.HemisphereLight(0xFAF9F6, 0x15161a, 0.78));
-  var sun = new THREE.DirectionalLight(0xFFF1D6, 0.95);
+  /* Light intensities times PI: current three.js uses physical light units (r155 migration guide). */
+  scene.add(new THREE.HemisphereLight(0xFAF9F6, 0x15161a, 0.78 * Math.PI));
+  var sun = new THREE.DirectionalLight(0xFFF1D6, 0.95 * Math.PI);
   var SP = 4.3, W = (n + 1) * SP, X0 = -W / 2, BH = 0.62;
   sun.position.set(-W * 0.2, 22, 14); sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -799,7 +804,14 @@
     setCam: function (o) { cam.auto = false; focusX = o.tx; cam.tx = o.tx; cam.r = o.r; cam.theta = o.theta; cam.phi = o.phi; }};
   if (window.innerWidth > 900) select(BN);
   requestAnimationFrame(frame);
-})();
+};
 </script>
+<!-- three.js as an ES module (current release). Pages can now add TSL, WebGPU and addons from three/addons/. -->
+<script type="module">
+import * as THREE from 'three';
+window.THREE = THREE;
+window.__vsmStart();
+</script>
+<script>window.addEventListener('load', function () { if (!window.__vsmStarted) window.__vsmStart(); });</script>
 </body>
 </html>
